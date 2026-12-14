@@ -88,6 +88,8 @@ BOOL wq_system_areas_reachable(void);
 NSArray<NSString *> *_Nullable wq_enumerate(NSString *dir, int64_t maxInode,
                                             WQScanCancellation *_Nullable cancellation,
                                             void (^_Nullable progress)(int64_t done, int64_t total, NSUInteger found));
+// Numeric, path-free details from the latest App-container listing on this thread.
+NSString *_Nullable wq_app_container_list_diagnostic(void);
 
 typedef NS_ENUM(NSInteger, WQMeasureResult) {
     WQMeasureResultMissing,

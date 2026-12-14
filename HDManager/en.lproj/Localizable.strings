@@ -374,11 +374,13 @@
 "SCAN_CANCELLED" = "Scan cancelled";
 "SCAN_DATABASE_UNAVAILABLE" = "No usable App database was found; this stage does not start a time-consuming full-disk scan.";
 "SCAN_ENUMERATION_FAILED" = "Could not enumerate app containers. Check the logs or try again later.";
+"SCAN_PROVIDER_PERMISSION_DENIED" = "The system service denied container access (EPERM). Restart the device and scan again; if it persists, check the installation signature.";
 "SCAN_FINDING_CONTAINERS" = "Finding app containers…";
 "SCAN_FINDING_FOUND" = "Finding apps… %lu found";
 "SCAN_FINDING_PROGRESS" = "Finding apps… %lld%%";
 "SCAN_FIXTURE_STATUS" = "%lu Apps · UI fixture data";
 "SCAN_LIMITED_STATUS" = "%lu Apps · Access, identity, or size is restricted for %lu items";
+"SCAN_ALL_ACCESS_FAILED" = "App containers were found, but all access attempts failed. The previous index was kept; restart the device and try again.";
 "SCAN_READING_NAMES" = "Reading app names…";
 "SCAN_DEFERRED_PROGRESS" = "Measuring large apps %lu/%lu…";
 "SCAN_READING_PROGRESS" = "Reading %lu/%lu…";

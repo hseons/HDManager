@@ -487,6 +487,9 @@ NSDictionary *hd_grant(NSString *path) {
     }];
     if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC)) != 0) {
         L(@"  resolveBookmarkData -> NO REPLY within 8s");
+        // A timed-out proxy has not proved that it can process another request.
+        // Reconnect on the next grant instead of reusing the stalled session.
+        hd_disconnect();
         return @{ @"ok": @NO, @"stage": @"timeout", @"tokenClass": @"none",
                   @"tokenBytes": @0, @"handle": @(-1), @"before": before, @"after": before,
                   @"error": @"no reply within 8s" };
@@ -1082,9 +1085,13 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain,
             [carrierLock unlock];
             return NO;
         }
-        hd_grant(@"/private/var/mobile/Library/Mobile Documents");
+        NSDictionary *parentGrant = hd_grant(@"/private/var/mobile/Library/Mobile Documents");
         NSString *e = nil;
         NSData *b = BookmarkFor(@"/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs", &e);
+        NSNumber *parentHandle = [parentGrant[@"handle"] isKindOfClass:NSNumber.class]
+            ? parentGrant[@"handle"] : nil;
+        if (parentHandle && parentHandle.longLongValue >= 0)
+            sandbox_extension_release(parentHandle.longLongValue);
         NSData *rec = BMRecordFor(b, 0x2070, NULL);
         NSString *fpid = rec ? [[NSString alloc] initWithData:rec encoding:NSUTF8StringEncoding] : nil;
         NSArray *p = [fpid componentsSeparatedByString:@"/"];
@@ -1363,8 +1370,10 @@ static NSDictionary *ReplyShapeResolveWithReplyTimeout(NSData *bm, NSString *lab
         dispatch_semaphore_signal(sem);
     }];
     if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW,
-            (int64_t)(timeout * NSEC_PER_SEC))) != 0)
+            (int64_t)(timeout * NSEC_PER_SEC))) != 0) {
+        hd_disconnect();
         return @{ @"label": label, @"state": @"timeout" };
+    }
 
     NSData *scope = nil, *promiseScope = nil, *originalScope = nil;
     NSString *url = nil, *promiseURL = nil, *originalURL = nil;
@@ -1394,6 +1403,8 @@ static NSDictionary *ReplyShapeResolveWithReplyTimeout(NSData *bm, NSString *lab
         @"label": label,
         @"state": wrapper ? @"wrapper" : @"refused",
         @"error": replyError.localizedDescription ?: @"",
+        @"errorDomain": replyError.domain ?: @"none",
+        @"errorCode": @(replyError.code),
         @"errorChain": ErrorChain(replyError),
         @"wrapperClass": wrapper ? NSStringFromClass([wrapper class]) : @"",
         @"url": NormalizedPrivatePath(url),
@@ -1418,18 +1429,19 @@ static NSDictionary *ReplyShapeResolveWithReplyTimeout(NSData *bm, NSString *lab
     }];
     if (outReply) *outReply = reply;
     int releaseErrors = 0;
+    row[@"handle"] = @(-1);
     if (scope.length) {
         int64_t handle = ConsumeScope(scope);
         row[@"handle"] = @(handle);
         if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
     }
-    if (promiseScope.length) {
+    if (releaseScopes && promiseScope.length) {
         int64_t handle = ConsumeScope(promiseScope);
-        if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
+        if (handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
     }
-    if (originalScope.length) {
+    if (releaseScopes && originalScope.length) {
         int64_t handle = ConsumeScope(originalScope);
-        if (releaseScopes && handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
+        if (handle >= 0) releaseErrors += sandbox_extension_release(handle) != 0;
     }
     if (releaseScopes) row[@"releaseErrorCount"] = @(releaseErrors);
     return row;
@@ -1480,7 +1492,12 @@ NSDictionary *hd_photos_grant(NSString *path) {
     NSString *mediaRoot = @"/private/var/mobile/Media";
     NSString *containersRoot = @"/private/var/mobile/Containers";
     NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
-    if (!gProxy) hd_connect();
+    if (!gProxy) {
+        NSDictionary *connection = hd_connect();
+        if (![connection[@"ok"] boolValue])
+            return @{ @"ok": @NO, @"stage": @"connect",
+                      @"error": connection[@"error"] ?: connection[@"control"] ?: @"XPC connect failed" };
+    }
     NSData *carrier = nil;
     NSString *blob = nil, *domain = nil;
     NSString *carrierError = nil;
@@ -1501,6 +1518,7 @@ NSDictionary *hd_photos_grant(NSString *path) {
 
     NSMutableDictionary *result = [TraversalResolve(carrier, blob, item, canonical) mutableCopy];
     result[@"ok"] = @([result[@"state"] isEqualToString:@"wrapper"] &&
+                      [result[@"handle"] longLongValue] >= 0 &&
                       [result[@"urlMatches"] boolValue] && [result[@"afterOpenError"] intValue] == 0);
     return result;
 }

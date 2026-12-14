@@ -347,10 +347,14 @@ BOOL wq_grant(NSString *path)
 #ifdef HD_MANAGER
 // hotd0g is the only backend in the HDmanager target. Every grant is one
 // bookmark resolve against siriactionsd.
+static NSString *const kWQHotd0gFailureStage = @"WQHotd0gFailureStage";
+static BOOL gHotd0gTransportUnavailableForScan = NO;
 static int64_t wq_hotd0g_grant(NSString *path, BOOL *tried) {
     if (tried) *tried = NO;
-    static BOOL unavailable = NO;
-    if (unavailable) return -20;
+    if (gHotd0gTransportUnavailableForScan) {
+        NSThread.currentThread.threadDictionary[kWQHotd0gFailureStage] = @"transport-fuse";
+        return -20;
+    }
     NSDictionary *r;
     if ([path hasPrefix:@"/private/var/mobile/Containers"] ||
         [path hasPrefix:@"/private/var/mobile/Media"]) {
@@ -360,10 +364,33 @@ static int64_t wq_hotd0g_grant(NSString *path, BOOL *tried) {
     }
     if (tried) *tried = YES;
     if (![r[@"ok"] boolValue]) {
-        if ([r[@"stage"] isEqualToString:@"connect"]) unavailable = YES;
-        return -21;
+        // A resolve can return a token even when its URL or open check fails.
+        // The grant table never sees failed results, so release that handle here.
+        NSNumber *failedHandle = [r[@"handle"] isKindOfClass:NSNumber.class] ? r[@"handle"] : nil;
+        if (failedHandle && failedHandle.longLongValue >= 0)
+            wq_release_handle(failedHandle.longLongValue);
+        // A failed XPC connection can be transient. Let the next refresh retry
+        // instead of disabling every grant until the app is restarted.
+        NSString *stage = [r[@"stage"] isKindOfClass:NSString.class] ? r[@"stage"] : @"unknown";
+        NSThread.currentThread.threadDictionary[kWQHotd0gFailureStage] = [NSString stringWithFormat:
+            @"%@/%@/error=%@:%@/reply=%d/url=%d/open=%d/token=%ld",
+            stage, r[@"state"] ?: @"none",
+            r[@"errorDomain"] ?: @"none", r[@"errorCode"] ?: @0,
+            [r[@"replyPresent"] boolValue], [r[@"urlMatches"] boolValue],
+            [r[@"afterOpenError"] intValue], (long)[r[@"tokenBytes"] integerValue]];
+        BOOL transportUnavailable = [stage isEqualToString:@"connect"] ||
+                                    [stage isEqualToString:@"timeout"] ||
+                                    [r[@"state"] isEqualToString:@"timeout"];
+        if (transportUnavailable) gHotd0gTransportUnavailableForScan = YES;
+        wq_log(@"hotd0g grant failed: stage=%@ state=%@ open_errno=%@", stage,
+               r[@"state"] ?: @"unknown", r[@"afterOpenError"] ?: @0);
+        return transportUnavailable ? -20 : -21;
     }
-    return [r[@"handle"] longLongValue];
+    int64_t handle = [r[@"handle"] longLongValue];
+    if (handle < 0)
+        NSThread.currentThread.threadDictionary[kWQHotd0gFailureStage] = [NSString stringWithFormat:
+            @"ok-without-handle/%lld", (long long)handle];
+    return handle;
 }
 #endif
 
@@ -386,17 +413,24 @@ BOOL wq_grant_with_diagnostics(NSString *path, NSInteger *failureCode, int *syst
     [gGrantTable makeRoom];
     struct stat st;
     int statResult = lstat(key.fileSystemRepresentation, &st);
+    int statError = statResult == 0 ? 0 : errno;
 #ifdef HD_MANAGER
     // A sandbox denial can hide the parent before hotd0g grants it.
-    // Missing paths are still rejected here; denied paths are checked
-    // again after the extension has been consumed.
-    BOOL rejectPath = statResult != 0 && errno != EPERM && errno != EACCES;
+    // On iOS 16, the fixed App-container parent may appear missing before a
+    // grant even though it exists. Only defer ENOENT for this known root;
+    // all paths are checked again after the extension has been consumed.
+    BOOL hiddenAppRoot = [key isEqualToString:@"/private/var/mobile/Containers/Data/Application"] &&
+                         statError == ENOENT;
+    BOOL rejectPath = statResult != 0 && statError != EPERM && statError != EACCES && !hiddenAppRoot;
 #else
     BOOL rejectPath = statResult != 0;
 #endif
     if (rejectPath) {
+#ifdef HD_MANAGER
+        NSThread.currentThread.threadDictionary[@"WQGrantPreflightErrno"] = @(statError);
+#endif
         if (failureCode) *failureCode = -11;
-        if (systemError) *systemError = errno;
+        if (systemError) *systemError = statError;
         [gGrantLock unlock];
         return NO;
     }
@@ -1546,17 +1580,36 @@ NSArray<NSString *> *wq_enumerate(NSString *dir, int64_t maxInode, WQScanCancell
     NSString *base = wq_norm(dir);  // /private/var/... form
 #ifdef HD_MANAGER
     if (maxInode <= 0 && [base isEqualToString:@"/private/var/mobile/Containers/Data/Application"]) {
+        NSMutableDictionary *threadInfo = NSThread.currentThread.threadDictionary;
+        [threadInfo removeObjectForKey:@"WQAppContainerListDiagnostic"];
+        [threadInfo removeObjectForKey:kWQHotd0gFailureStage];
+        [threadInfo removeObjectForKey:@"WQGrantPreflightErrno"];
+        // A new scan is an explicit retry opportunity after an XPC timeout.
+        [gGrantLock lock];
+        gHotd0gTransportUnavailableForScan = NO;
+        [gGrantLock unlock];
         NSArray<NSString *> *children = WQDirectContainerList(base, ^BOOL { return cancellation.isCancelled; });
+        int directError = children ? 0 : errno;
         BOOL borrowed = NO;
-        if (!children && !cancellation.isCancelled && wq_is_denied(errno)) {
+        BOOL triedGrant = NO;
+        int grantError = 0;
+        if (!children && !cancellation.isCancelled && wq_is_denied(directError)) {
+            triedGrant = YES;
             borrowed = wq_grant_acquire(base);
+            if (!borrowed) grantError = errno;
             if (borrowed) children = WQDirectContainerList(base, ^BOOL { return cancellation.isCancelled; });
         }
-        int listError = errno;
+        int listError = children ? 0 : errno;
+        threadInfo[@"WQAppContainerListDiagnostic"] = [NSString stringWithFormat:
+            @"direct_errno=%d grant_tried=%d grant_ok=%d grant_errno=%d preflight_errno=%@ final_errno=%d stage=%@",
+            directError, triedGrant, borrowed, grantError,
+            threadInfo[@"WQGrantPreflightErrno"] ?: @0, listError,
+            threadInfo[kWQHotd0gFailureStage] ?: @"none"];
         if (borrowed) wq_grant_release(base);
         if (!children || cancellation.isCancelled) {
             wq_log(@"enumerate %@: hotd0g parent listing failed (%@)", base,
                    cancellation.isCancelled ? @"cancelled" : wq_errno(listError));
+            errno = listError;
             return nil;
         }
         wq_log(@"enumerate %@: %lu app containers from hotd0g parent listing", base, (unsigned long)children.count);
@@ -1643,6 +1696,11 @@ NSArray<NSString *> *wq_enumerate(NSString *dir, int64_t maxInode, WQScanCancell
     if (!lists) return nil;
     if (dynamicBound) wq_check_scan_completion(fsid, probeInode, dir);
     return wq_sorted_paths(lists.firstObject);
+}
+
+NSString *wq_app_container_list_diagnostic(void)
+{
+    return NSThread.currentThread.threadDictionary[@"WQAppContainerListDiagnostic"];
 }
 
 BOOL wq_stat(NSString *path, struct stat *st)

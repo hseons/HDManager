@@ -237,6 +237,16 @@ static dispatch_queue_t WQMScanQueue(void)
 
         void (^publish)(NSArray *) = ^(NSArray *apps) {
             if (!partial || cancellation.cancelled) return;
+            // Do not replace a useful cached list with unidentified containers
+            // while every grant in the new scan is failing.
+            BOOL identified = NO;
+            for (WQMAppModel *app in apps) {
+                if (app.accessAvailable && app.identityKnown && app.bundleIdentifier.length) {
+                    identified = YES;
+                    break;
+                }
+            }
+            if (!identified) return;
             NSMutableArray *copies = [NSMutableArray new];
             for (WQMAppModel *app in apps) [copies addObject:[app snapshotCopy]];
             dispatch_async(dispatch_get_main_queue(), ^{ if (!cancellation.cancelled) partial(copies); });
@@ -362,15 +372,47 @@ static dispatch_queue_t WQMScanQueue(void)
         }
 
         if (!containers) {
+            NSString *diagnostic = wq_app_container_list_diagnostic() ?: @"unknown";
+            WQMScanDiagAppend([NSString stringWithFormat:@"enumeration failure %@\n", diagnostic]);
             result.fullScanDeclined = wq_full_scan_was_declined();
-            result.status = result.fullScanDeclined
-                ? WQML(@"SCAN_DATABASE_UNAVAILABLE",
-                       @"未找到可用的 App 数据库；本阶段不启动耗时的全盘扫描。")
-                : WQML(@"SCAN_ENUMERATION_FAILED", @"无法枚举 App 容器，请查看日志或稍后重试。");
+            if (result.fullScanDeclined) {
+                result.status = WQML(@"SCAN_DATABASE_UNAVAILABLE",
+                                     @"未找到可用的 App 数据库；本阶段不启动耗时的全盘扫描。");
+            } else if ([diagnostic containsString:@"refused/error=NSPOSIXErrorDomain:1"]) {
+                result.status = WQML(@"SCAN_PROVIDER_PERMISSION_DENIED",
+                                     @"系统服务拒绝了容器访问请求（EPERM）。请重启设备后重新扫描；仍失败时检查安装签名。");
+            } else {
+                result.status = WQML(@"SCAN_ENUMERATION_FAILED", @"无法枚举 App 容器，请查看日志或稍后重试。");
+            }
             WQMScanDiagStop(@"no containers");
             dispatch_async(dispatch_get_main_queue(), ^{ completion(result); });
             return;
         }
+
+        // A directory extension normally covers its descendants. Keep one
+        // borrowed root grant for this scan, and verify access to a few
+        // children before skipping the much more expensive per-app resolves.
+        NSString *rootPrefix = [kWQMAppDataRoot stringByAppendingString:@"/"];
+        BOOL rootBorrowed = containers.count > 0 &&
+            [containers.firstObject hasPrefix:rootPrefix] && wq_grant_acquire(kWQMAppDataRoot);
+        BOOL rootCoversChildren = rootBorrowed;
+        NSUInteger checkedChildren = 0;
+        for (NSString *container in containers) {
+            if (!rootCoversChildren || checkedChildren == 3) break;
+            struct stat childStat = {0};
+            if (![container hasPrefix:rootPrefix] ||
+                !wq_stat(container, &childStat) || !S_ISDIR(childStat.st_mode)) {
+                rootCoversChildren = NO;
+                break;
+            }
+            checkedChildren++;
+        }
+        if (rootBorrowed && !rootCoversChildren) {
+            wq_grant_release(kWQMAppDataRoot);
+            rootBorrowed = NO;
+        }
+        WQMScanDiagAppend([NSString stringWithFormat:@"root lease=%d covers_children=%d checked=%lu\n",
+                           rootBorrowed, rootCoversChildren, (unsigned long)checkedChildren]);
 
         report(WQML(@"SCAN_READING_NAMES", @"正在读取 App 名称…"));
         WQM_PERF_RESTART(perfStage);
@@ -413,7 +455,11 @@ static dispatch_queue_t WQMScanQueue(void)
                                (unsigned long)index, (unsigned long)containers.count,
                                container.lastPathComponent]);
             WQMScanDiagSetStage(index, @"grant");
-            BOOL granted = wq_grant_acquire(container);
+            struct stat directIdentity = {0};
+            BOOL borrowed = NO;
+            BOOL granted = rootCoversChildren && wq_stat(container, &directIdentity) &&
+                           S_ISDIR(directIdentity.st_mode);
+            if (!granted) { borrowed = wq_grant_acquire(container); granted = borrowed; }
             CFAbsoluteTime t1 = CFAbsoluteTimeGetCurrent();
             WQMScanDiagSetStage(index, @"label");
             NSString *bundleID = wq_container_label(container);
@@ -437,7 +483,7 @@ static dispatch_queue_t WQMScanQueue(void)
             app.containerInode = hasIdentity ? identity.st_ino : 0;
 
             WQMScanDiagSetStage(index, @"drop");
-            if (granted) wq_grant_release(container);
+            if (borrowed) wq_grant_release(container);
             WQMScanDiagAppend([NSString stringWithFormat:
                 @"%lu/%lu grant=%.0fms label=%.0fms ok=%d %@\n",
                 (unsigned long)index, (unsigned long)containers.count,
@@ -453,6 +499,19 @@ static dispatch_queue_t WQMScanQueue(void)
         if (cancellation.isCancelled || stopped) result.cancelled = YES;
         WQM_PERF_FLUSH(perfStage, @"apps.identify", @"%lu apps, %lu at a time",
                        (unsigned long)apps.count, (unsigned long)width);
+        NSUInteger identifiedCount = 0;
+        for (WQMAppModel *app in apps)
+            if (app.accessAvailable && app.identityKnown && app.bundleIdentifier.length) identifiedCount++;
+        if (!result.cancelled && apps.count > 0 && identifiedCount == 0) {
+            WQMScanDiagAppend([NSString stringWithFormat:@"identified=0/%lu; preserving prior index\n",
+                               (unsigned long)apps.count]);
+            result.status = WQML(@"SCAN_ALL_ACCESS_FAILED",
+                                 @"已找到 App 容器，但本次访问全部失败。保留上次索引；请重启设备后重试。");
+            if (rootBorrowed) wq_grant_release(kWQMAppDataRoot);
+            WQMScanDiagStop(@"all app grants failed");
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(result); });
+            return;
+        }
         if (!result.cancelled && partial && !cancellation.cancelled) {
             NSMutableArray<WQMAppModel *> *identified = [NSMutableArray arrayWithCapacity:apps.count];
             for (WQMAppModel *app in apps) [identified addObject:[app snapshotCopy]];
@@ -469,10 +528,15 @@ static dispatch_queue_t WQMScanQueue(void)
                 if (!app.accessAvailable || !app.identityKnown) return;
                 NSString *path = app.containerPath;
                 WQMScanDiagSetStage(offset + 1, @"measure");
-                BOOL borrowed = wq_grant_acquire(path);
+                BOOL borrowed = !rootCoversChildren && wq_grant_acquire(path);
                 struct stat identity = {0};
-                BOOL same = borrowed && wq_stat(path, &identity) && S_ISDIR(identity.st_mode) &&
+                BOOL same = (rootCoversChildren || borrowed) && wq_stat(path, &identity) && S_ISDIR(identity.st_mode) &&
                     identity.st_dev == app.containerDevice && identity.st_ino == app.containerInode;
+                if (!same && rootCoversChildren) {
+                    borrowed = wq_grant_acquire(path);
+                    same = borrowed && wq_stat(path, &identity) && S_ISDIR(identity.st_mode) &&
+                           identity.st_dev == app.containerDevice && identity.st_ino == app.containerInode;
+                }
                 unsigned long long bytes = 0;
                 WQMeasureResult measured = WQMeasureResultLimited;
                 if (same) {
@@ -512,11 +576,11 @@ static dispatch_queue_t WQMScanQueue(void)
                         (unsigned long)position, (unsigned long)large.count]);
                 WQM_PERF_BEGIN(perfItem);
                 NSString *path = app.containerPath;
-                BOOL borrowed = path.length && wq_grant_acquire(path);
-                if (borrowed) {
+                BOOL borrowed = !rootCoversChildren && path.length && wq_grant_acquire(path);
+                if (rootCoversChildren || borrowed) {
                     unsigned long long bytes = 0;
                     WQMeasureResult measured = wq_measure_tree(path, cancellation, &bytes);
-                    wq_grant_release(path);
+                    if (borrowed) wq_grant_release(path);
                     if (measured == WQMeasureResultCancelled) {
                         @synchronized (gate) { stopped = YES; }
                         return;
@@ -564,6 +628,7 @@ static dispatch_queue_t WQMScanQueue(void)
 
         WQM_PERF_END(perfScan, @"apps.scan", @"%lu apps, %lu limited%@", (unsigned long)apps.count,
                      (unsigned long)limited, result.cancelled ? @", cancelled" : @"");
+        if (rootBorrowed) wq_grant_release(kWQMAppDataRoot);
         WQMScanDiagStop(result.cancelled ? @"cancelled" : @"done");
         dispatch_async(dispatch_get_main_queue(), ^{
             // Cancellation may arrive after the worker finishes but before delivery.

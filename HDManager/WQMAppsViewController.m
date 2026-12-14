@@ -624,7 +624,7 @@ static BOOL WQMUIHidesFixtureSpinner(void) { return NO; }
         __strong typeof(weakSelf) self = weakSelf;
         if (!self || generation != self->_scanGeneration) return;
         if (self->_bannerLease == lease) self->_bannerLease = nil;
-        if (result.cancelled) self->_apps = previousApps;
+        if (result.cancelled || !result.apps.count) self->_apps = previousApps;
         self->_scanning = NO;
         self->_scanCancellation = nil;
         if (result.apps.count && !result.cancelled) {
@@ -640,7 +640,9 @@ static BOOL WQMUIHidesFixtureSpinner(void) { return NO; }
         } else if (self->_apps.count) {
             self->_status = result.cancelled
                 ? WQML(@"APP_INDEX_UPDATE_CANCELLED", @"更新已取消，继续显示缓存索引")
-                : WQML(@"APP_INDEX_REFRESH_FAILED", @"刷新失败，继续显示上次索引");
+                : [NSString stringWithFormat:@"%@ · %@",
+                    WQML(@"APP_INDEX_REFRESH_FAILED", @"刷新失败，继续显示上次索引"),
+                    result.status ?: @""];
             self->_statusStale = YES;
         } else {
             self->_apps = @[];
