@@ -8,7 +8,7 @@ static NSArray<NSString *> *paths;
 static dispatch_semaphore_t deferredGate;
 static NSUInteger failures, drops, measured, borrows;
 static _Atomic NSUInteger quickMeasured;
-static BOOL labelsValid = YES;
+static BOOL labelsValid = YES, grantsAvailable = YES, syntheticPaths = NO;
 static void Check(BOOL ok, NSString *message) { if (!ok) { failures++; fprintf(stderr, "FAIL: %s\n", message.UTF8String); } }
 static BOOL Wait(BOOL (^condition)(void)) { NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5]; while (!condition() && deadline.timeIntervalSinceNow > 0) [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]]; return condition(); }
 @implementation WQScanCancellation { BOOL _cancelled; }
@@ -17,14 +17,22 @@ static BOOL Wait(BOOL (^condition)(void)) { NSDate *deadline = [NSDate dateWithT
 @end
 BOOL wq_grant(NSString *path) { return YES; }
 void wq_drop_grant(NSString *path) { drops++; }
-BOOL wq_grant_acquire(NSString *path) { borrows++; return YES; }
+BOOL wq_grant_acquire(NSString *path) { borrows++; return grantsAvailable; }
 void wq_grant_release(NSString *path) { drops++; }
-BOOL wq_stat(NSString *path, struct stat *st) { return lstat(path.fileSystemRepresentation, st) == 0; }
+BOOL wq_stat(NSString *path, struct stat *st) {
+    if (syntheticPaths) {
+        memset(st, 0, sizeof(*st));
+        st->st_mode = S_IFDIR | 0700; st->st_dev = 1; st->st_ino = 42;
+        return YES;
+    }
+    return lstat(path.fileSystemRepresentation, st) == 0;
+}
 NSString *wq_container_label(NSString *path) { return labelsValid ? [@"com.fixture." stringByAppendingString:path.lastPathComponent] : @"com.fixture.changed"; }
 BOOL wq_display_names_loaded(void) { return YES; }
 void wq_load_display_names(void) { }
 NSString *wq_display_name(NSString *bundle) { return bundle; }
 BOOL wq_full_scan_was_declined(void) { return NO; }
+NSString *wq_app_container_list_diagnostic(void) { return nil; }
 NSArray<NSString *> *wq_enumerate(NSString *dir, int64_t max, WQScanCancellation *cancel, void (^progress)(int64_t, int64_t, NSUInteger)) { return paths; }
 WQMeasureResult wq_measure_tree_budgeted(NSString *dir, WQScanCancellation *cancel, unsigned long long *bytes, WQMeasureBudget budget) { quickMeasured++; *bytes = 10; return WQMeasureResultBudgetExceeded; }
 WQMeasureResult wq_measure_tree(NSString *dir, WQScanCancellation *cancel, unsigned long long *bytes) {
@@ -66,5 +74,24 @@ int main(void) { @autoreleasepool {
     // Cancellation remains deterministic even if the tiny synthetic scan already finished.
     [cancel cancel];
     Check(Wait(^BOOL{ return finished; }) && result.cancelled && result.apps.count == 0, @"cancelled scan does not publish a persistable final index");
+    grantsAvailable = NO; finished = NO;
+    __block BOOL publishedFailedList = NO;
+    [scanner scanWithCancellation:[WQScanCancellation new] progress:nil partial:^(NSArray *apps) {
+        publishedFailedList = YES;
+    } completion:^(WQMAppScanResult *value) { result = value; finished = YES; }];
+    Check(Wait(^BOOL{ return finished; }) && result.apps.count == 0 && !result.cancelled,
+          @"all failed grants do not produce a persistable app index");
+    Check(!publishedFailedList, @"all failed grants do not replace the visible list with unknown containers");
+    grantsAvailable = YES; syntheticPaths = YES; borrows = drops = 0; finished = NO;
+    paths = @[@"/private/var/mobile/Containers/Data/Application/root-one",
+              @"/private/var/mobile/Containers/Data/Application/root-two"];
+    [scanner scanWithCancellation:[WQScanCancellation new] progress:nil partial:nil
+                       completion:^(WQMAppScanResult *value) { result = value; finished = YES; }];
+    Check(Wait(^BOOL{ return finished; }) && result.apps.count == 2 && result.limitedCount == 0,
+          @"root grant covers identified and measured child containers");
+    if (borrows != 1 || drops != 1)
+        fprintf(stderr, "root grant counts: borrows=%lu drops=%lu\n",
+                (unsigned long)borrows, (unsigned long)drops);
+    Check(borrows == 1 && drops == 1, @"full scan borrows and releases only the root grant");
     [NSFileManager.defaultManager removeItemAtPath:root error:nil];
 } printf("WQM app scanner tests: %s\n", failures ? "FAILED" : "passed"); return failures ? 1 : 0; }

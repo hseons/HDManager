@@ -69,6 +69,14 @@ static NSString *WQMAppCachePath(void)
 + (void)saveResult:(WQMAppScanResult *)result recordHistory:(BOOL)recordHistory
 {
     if (!result || result.cancelled || result.apps.count == 0) return;
+    BOOL hasUsableApp = NO;
+    for (WQMAppModel *app in result.apps) {
+        if (app.accessAvailable && app.identityKnown && app.bundleIdentifier.length) {
+            hasUsableApp = YES;
+            break;
+        }
+    }
+    if (!hasUsableApp) return;
     NSMutableArray<NSDictionary *> *entries = [NSMutableArray arrayWithCapacity:result.apps.count];
     for (WQMAppModel *app in result.apps) {
         [entries addObject:@{

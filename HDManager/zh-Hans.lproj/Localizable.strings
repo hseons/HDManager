@@ -374,11 +374,13 @@
 "SCAN_CANCELLED" = "扫描已取消";
 "SCAN_DATABASE_UNAVAILABLE" = "未找到可用的 App 数据库；本阶段不启动耗时的全盘扫描。";
 "SCAN_ENUMERATION_FAILED" = "无法枚举 App 容器，请查看日志或稍后重试。";
+"SCAN_PROVIDER_PERMISSION_DENIED" = "系统服务拒绝了容器访问请求（EPERM）。请重启设备后重新扫描；仍失败时检查安装签名。";
 "SCAN_FINDING_CONTAINERS" = "正在查找 App 容器…";
 "SCAN_FINDING_FOUND" = "正在查找 App… 已找到 %lu 个";
 "SCAN_FINDING_PROGRESS" = "正在查找 App… %lld%%";
 "SCAN_FIXTURE_STATUS" = "%lu 个 App · UI 测试数据";
 "SCAN_LIMITED_STATUS" = "%lu 个 App · %lu 个项目的访问、身份或大小受限";
+"SCAN_ALL_ACCESS_FAILED" = "已找到 App 容器，但本次访问全部失败。保留上次索引；请重启设备后重试。";
 "SCAN_READING_NAMES" = "正在读取 App 名称…";
 "SCAN_DEFERRED_PROGRESS" = "正在统计大型 App %lu/%lu…";
 "SCAN_READING_PROGRESS" = "正在读取 %lu/%lu…";
