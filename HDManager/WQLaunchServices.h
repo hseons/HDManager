@@ -27,6 +27,9 @@ void wq_display_names_reset_miss(void);
 // read from storeHint (remembered when it parses) or the remembered location.
 // Never scans. Nil when there's no usable database.
 NSArray<NSString *> *_Nullable wq_ls_container_paths(NSString *_Nullable storeHint);
+// How the call went (source: found / remembered, outcome token, layout label,
+// container count; fixed tokens and counts only) is left on the calling thread
+// under WQContainerListReadKey, for the scan diagnostics.
 // The .app bundle of an installed app, from the same database (for icons
 // where iOS won't hand them out). Nil if unknown.
 NSString *_Nullable wq_bundle_path_for_id(NSString *bundleID);

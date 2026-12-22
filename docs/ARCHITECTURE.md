@@ -1,7 +1,7 @@
 # Architecture
 
-This document describes how WQManager is put together, the guarantees it tries
-to provide, and where the sharp edges are.
+This guide covers the shared architecture of HD Manager and WQManager.
+For product-specific differences, see [HD implementation notes](IMPLEMENTATION.md).
 
 ## Goals and non-goals
 
@@ -109,7 +109,7 @@ file is removed after the share sheet finishes. Other container categories and
 write capability are explicitly untested. Simulator fixtures are marked as
 synthetic and do not establish device compatibility.
 
-The app and share extension display version `0.7.0` (build `8`). Update checks
+The `HDManager` app and `HDManagerShare` extension use version `0.7.2` (build `13`). Update checks
 compare `WQMReleaseVersion` with the GitHub release tag. See
 [Building](BUILDING.md#identifiers-used-by-this-repository) for version metadata.
 
@@ -430,7 +430,7 @@ housekeeping removes stale tool-owned workspaces after interrupted processes.
 
 ## Backup encryption (0.7.1)
 
-The design and its reasons are in [BACKUP_ENCRYPTION_PLAN.md](BACKUP_ENCRYPTION_PLAN.md);
+The design and its reasons are in [BACKUP_ENCRYPTION_PLAN.md](../BACKUP_ENCRYPTION_PLAN.md);
 this is the map of the code.
 
 | Module | Role |
@@ -619,7 +619,7 @@ which chooses the dispatch QoS, the batch size and the pause between batches:
 
 Every profile keeps the same SHA-256 content digests, safety backup, recovery
 journal, rollback and post-copy target verification. The narrower guarantee of
-low-load is documented in [BACKUP_RESTORE_PLAN.md](BACKUP_RESTORE_PLAN.md) §5.4.
+low-load is documented in [BACKUP_RESTORE_PLAN.md](../BACKUP_RESTORE_PLAN.md) §5.4.
 
 ### Scan timing
 
@@ -636,7 +636,7 @@ which each launch starts afresh.
 It is compiled into Debug builds and into builds made with `WQM_PERF=1`; in a
 normal Release build every macro is empty and its arguments are not evaluated.
 The measurements, the research and the plan they led to are in
-[SCAN_INDEX_PLAN.md](SCAN_INDEX_PLAN.md).
+[SCAN_INDEX_PLAN.md](../SCAN_INDEX_PLAN.md).
 
 ## Cache cleaner
 

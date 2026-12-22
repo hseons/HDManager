@@ -73,7 +73,7 @@ BOOL wq_stat(NSString *path, struct stat *st);
 - (void)cancel;
 @end
 
-// HDmanager lists App Data children directly after hotd0g opens the parent;
+// WQManager lists App Data children directly after hotd0g opens the parent;
 // this path never falls back to an inode scan. Other roots may use fsgetpath.
 // maxInode bounds an inode scan (0 = up to the newest id on the
 // volume); progress is called off the main thread, from several threads.
@@ -85,6 +85,12 @@ void wq_enumerate_invalidate(void);
 // NO on iOS 26: there worse_query can't reach System Data, the system groups
 // or the App Groups parent folder (only the individual containers).
 BOOL wq_system_areas_reachable(void);
+// YES on an iOS build where worse_query, the only way WQManager opens other apps'
+// data, has been patched away (27.3 beta 2 and later; WQWorseQueryPatchedBuild).
+// The scan still runs there; this only explains why it finds nothing.
+BOOL wq_worse_query_patched(void);
+// The build it judged (kern.osversion), or nil when it could not be read.
+NSString *_Nullable wq_os_build(void);
 NSArray<NSString *> *_Nullable wq_enumerate(NSString *dir, int64_t maxInode,
                                             WQScanCancellation *_Nullable cancellation,
                                             void (^_Nullable progress)(int64_t done, int64_t total, NSUInteger found));
@@ -199,6 +205,15 @@ void wq_set_full_scan_ui(BOOL (*_Nullable confirm)(NSString *what, int64_t ids, 
 void wq_full_scan_stop(void);
 // Whether the last listing failed because a full scan wasn't confirmed.
 BOOL wq_full_scan_was_declined(void);
+// What the last app-container listing tried and how each step went, for the
+// scan diagnostics: fixed tokens, counts and durations, never a path, an
+// identifier or a name. Empty before the first listing.
+NSDictionary<NSString *, id> *wq_enumeration_report(void);
+// A container list provider leaves how its read went (fixed tokens and counts) in the
+// calling thread's threadDictionary under this key; the app listing records it in
+// wq_enumeration_report as "databaseRead". Per thread, so a read made at the same
+// time by another page can't take the listing's place.
+extern NSString *const WQContainerListReadKey;
 void wq_set_container_list_provider(NSArray<NSString *> *_Nullable (*_Nullable provider)(NSString *_Nullable storeHint));
 void wq_set_container_label_resolver(NSString *_Nullable (*_Nullable resolver)(NSString *path));
 

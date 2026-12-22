@@ -1,5 +1,12 @@
 #import "ShareViewController.h"
 #import "WQMSharedInbox.h"
+#import "WQMProjectLinks.h"
+
+/// The share strings say {APP}; each app's extension fills in its own name.
+static NSString *WQMShareText(NSString *text)
+{
+    return [text stringByReplacingOccurrencesOfString:@"{APP}" withString:WQM_APP_NAME];
+}
 
 @interface ShareViewController ()
 @property (nonatomic, strong) UILabel *statusLabel;
@@ -15,7 +22,7 @@
     self.preferredContentSize = CGSizeMake(0, 260);
 
     UILabel *title = [UILabel new];
-    title.text = NSLocalizedString(@"SHARE_TITLE", @"HDmanager");
+    title.text = WQMShareText(NSLocalizedString(@"SHARE_TITLE", @"{APP}"));
     title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
     title.textAlignment = NSTextAlignmentCenter;
 
@@ -26,7 +33,7 @@
     [icon.heightAnchor constraintEqualToConstant:48].active = YES;
 
     self.statusLabel = [UILabel new];
-    self.statusLabel.text = NSLocalizedString(@"SHARE_STARTING", @"Preparing to import into HDmanager…");
+    self.statusLabel.text = WQMShareText(NSLocalizedString(@"SHARE_STARTING", @"Preparing to import into {APP}…"));
     self.statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     self.statusLabel.textColor = UIColor.secondaryLabelColor;
     self.statusLabel.textAlignment = NSTextAlignmentCenter;
@@ -72,7 +79,7 @@
         if (provider) break;
     }
     if (!provider) {
-        [self finishWithMessage:NSLocalizedString(@"SHARE_NO_FILE", @"No .wqbackup file found to import.") success:NO];
+        [self finishWithMessage:WQMShareText(NSLocalizedString(@"SHARE_NO_FILE", @"No .wqbackup file found to import.")) success:NO];
         return;
     }
 
@@ -92,9 +99,9 @@
                                          success:NO];
                 return;
             }
-            [weakSelf finishWithMessage:NSLocalizedString(@"SHARE_OPENING", @"Saved. Opening HDmanager…") success:YES];
+            [weakSelf finishWithMessage:WQMShareText(NSLocalizedString(@"SHARE_OPENING", @"Saved. Opening {APP}…")) success:YES];
             if (![weakSelf openHostApp]) {
-                weakSelf.statusLabel.text = NSLocalizedString(@"SHARE_SAVED", @"Saved. If HDmanager does not open, return to its Backups tab to continue importing.");
+                weakSelf.statusLabel.text = WQMShareText(NSLocalizedString(@"SHARE_SAVED", @"Saved. If {APP} does not open, return to its Backups tab to continue importing."));
             }
         });
     }];
@@ -102,18 +109,18 @@
 
 - (void)openManualImportAfterAppGroupFailure
 {
-    self.statusLabel.text = NSLocalizedString(@"SHARE_MANUAL_OPENING", @"App Group is unavailable. Opening manual import…");
+    self.statusLabel.text = WQMShareText(NSLocalizedString(@"SHARE_MANUAL_OPENING", @"App Group is unavailable. Opening manual import…"));
     self.statusLabel.textColor = UIColor.secondaryLabelColor;
     if (![self openHostApp]) {
         [self finishWithMessage:
-            NSLocalizedString(@"SHARE_MANUAL", @"App Group is unavailable. Open HDmanager → Backups → Import to add the file manually.")
+            WQMShareText(NSLocalizedString(@"SHARE_MANUAL", @"App Group is unavailable. Open {APP} → Backups → Import to add the file manually."))
                              success:NO];
     }
 }
 
 - (BOOL)openHostApp
 {
-    NSURL *url = [NSURL URLWithString:@"hdmanager://import"];
+    NSURL *url = [NSURL URLWithString:WQM_URL_SCHEME @"://import"];
     SEL selector = NSSelectorFromString(@"openURL:");
     UIResponder *responder = self;
     while ((responder = [responder nextResponder])) {

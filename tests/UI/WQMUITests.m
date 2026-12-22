@@ -1,4 +1,16 @@
 #import <XCTest/XCTest.h>
+
+/// The app under test. run_ui_tests.sh reads both from the installed .app and passes
+/// them as TEST_RUNNER_ variables, so the same flows run against WQManager and HD Manager.
+static NSString *WQMUITargetBundle(void)
+{
+    return NSProcessInfo.processInfo.environment[@"WQM_UI_TARGET_BUNDLE"] ?: @"mumu.pduola.WQManager";
+}
+static NSString *WQMUITargetName(void)
+{
+    return NSProcessInfo.processInfo.environment[@"WQM_UI_TARGET_NAME"] ?: @"WQManager";
+}
+
 @interface WQMUITests : XCTestCase
 @end
 @implementation WQMUITests
@@ -26,7 +38,7 @@
                        environment:(NSDictionary<NSString *, NSString *> *)environment
 {
     self.continueAfterFailure = NO;
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     NSMutableDictionary *launchEnvironment = [@{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_FEATURE":feature,
         @"WQM_UI_APPEARANCE":[language isEqual:@"en"] ? @"dark" : @"light", @"WQM_ICON_REMOTE":@"0"} mutableCopy];
     [launchEnvironment addEntriesFromDictionary:environment];
@@ -88,8 +100,10 @@
 
 - (void)testTabBarRespondsToScrollingBackups
 {
+    // A short list can bounce without ever scrolling far enough to minimize the tab bar.
     XCUIApplication *app = [self launchFeature:@"" language:@"en"
-        environment:@{@"WQM_UI_FIXTURES_TAB": @"1", @"WQM_UI_RESEED_BACKUPS": @"1"}];
+        environment:@{@"WQM_UI_FIXTURES_TAB": @"1", @"WQM_UI_RESEED_BACKUPS": @"1",
+                      @"WQM_UI_EXTRA_BACKUPS": @"12"}];
     XCUIElement *backups = app.tables[@"backups.table"];
     XCUIElement *clean = app.tabBars.buttons[@"Clean"];
     if (![clean waitForExistenceWithTimeout:5]) {
@@ -110,8 +124,14 @@
     }
     [self attachScreenshot:app name:bottomTabBar ? @"tab-bar-minimized" : @"tab-bar-ipad"];
 
-    for (NSInteger attempt = 0; attempt < 4 && !clean.hittable; attempt++) {
-        [backups swipeDown];
+    for (NSInteger attempt = 0; attempt < 3 && !(clean.exists && clean.hittable); attempt++) {
+        [backups swipeDownWithVelocity:XCUIGestureVelocitySlow];
+    }
+    if (![self waitUntilHittable:clean timeout:5]) {
+        // iOS 26.5 can keep the bar minimized after the list has returned to the
+        // top; tapping the selected tab is the user-visible way to expand it.
+        XCUIElement *selected = app.tabBars.buttons[@"Backups"];
+        if ([selected waitForExistenceWithTimeout:3] && selected.hittable) [selected tap];
     }
     XCTAssertTrue([self waitUntilHittable:clean timeout:15], @"tab bar should come back");
     [clean tap];
@@ -310,7 +330,7 @@
 }
 - (void)testAppActionPanelShowsAllActions
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_ACTION_PANEL":@"1",
         @"WQM_UI_APPEARANCE":@"light", @"WQM_ICON_REMOTE":@"0"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2", @"-WQManagerLanguage", @"zh-Hans"];
@@ -536,7 +556,7 @@
 /// or a hang on that path is caught before a device build.
 - (void)testContainersRealPathSmoke
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_ICON_REMOTE":@"0"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2",
                             @"-WQManagerLanguage", @"zh-Hans"];
@@ -577,7 +597,7 @@
 /// the whole thing over. The scan now keeps running; this pins that down.
 - (void)testAppsScanSurvivesTabSwitch
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_SLOW_SCAN":@"25",
                               @"WQM_UI_SCAN_TAG":@"1", @"WQM_ICON_REMOTE":@"0"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2",
@@ -666,7 +686,7 @@
 
 - (void)testAppsSortAndFilterMenus
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_APPEARANCE":@"light", @"WQM_ICON_REMOTE":@"0"};
     // Start from no filter and the scan order whatever an earlier run left behind.
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2", @"-WQManagerLanguage", @"zh-Hans",
@@ -777,7 +797,7 @@
 - (void)testAppsHomeCardsAndSearch
 {
     self.continueAfterFailure = NO;
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_ICON_REMOTE":@"0", @"WQM_UI_APPEARANCE":@"light"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2", @"-WQManagerLanguage", @"zh-Hans",
                             @"-WQMAppSizeFilter", @"0", @"-WQMAppSourceFilter", @"0", @"-WQMAppSortOrder", @"0"];
@@ -994,7 +1014,7 @@
 - (void)testCleanerRingSelectionAndHoldToConfirm
 {
     self.continueAfterFailure = NO;
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES": @"1", @"WQM_UI_FEATURE": @"", @"WQM_UI_APPEARANCE": @"light",
                               @"WQM_ICON_REMOTE": @"0", @"WQM_UI_FIXTURES_TAB": @"2"};
     // The hold is the default; pin it so another test's setting cannot change it.
@@ -1301,7 +1321,7 @@
 - (void)testCleanerKeepsCleaningAfterLeavingTab
 {
     self.continueAfterFailure = NO;
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES": @"1", @"WQM_UI_FEATURE": @"", @"WQM_UI_APPEARANCE": @"light",
                               @"WQM_ICON_REMOTE": @"0", @"WQM_UI_FIXTURES_TAB": @"2"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2", @"-WQManagerLanguage", @"zh-Hans",
@@ -1444,6 +1464,93 @@
     [app terminate];
 }
 
+/// Space Lens "Move to…" and "Copy to…" into another app (docs/SPACE_LENS_MOVE_COPY_PLAN.md):
+/// a file moves from 社交 into 剪辑's Documents/Projects; a second one is copied there,
+/// clashes with a file already there, and is kept as "copy-me 2.txt".
+- (void)testSpaceLensMoveAndCopyToAnotherApp
+{
+    XCUIApplication *app = [self launchFeature:@"" language:@"zh-Hans"
+        environment:@{@"WQM_UI_FIXTURES_TAB": @"2", @"WQM_UI_LENS": @"1", @"WQM_UI_MOVECOPY": @"1",
+                      @"WQM_UI_LENS_APP": @"com.example.social",
+                      @"WQM_UI_LENS_DRILL": @"Documents/MoveCopy Fixture", @"WQM_UI_LENS_LIST": @"1"}];
+    [app.tabBars.buttons[@"应用"] tap];
+    XCUIElement *lens = app.tables[@"space.lens.table"];
+    XCTAssertTrue([lens waitForExistenceWithTimeout:25]);
+    XCUIElement *moveMe = lens.staticTexts[@"move-me.txt"];
+    XCTAssertTrue([moveMe waitForExistenceWithTimeout:20], @"%@", app.debugDescription);
+
+    // Move: swipe, pick 剪辑, then Documents/Projects.
+    [moveMe swipeLeft];
+    XCUIElement *move = app.buttons[@"移动"];
+    XCTAssertTrue([move waitForExistenceWithTimeout:10]);
+    [move tap];
+    XCUIElement *editor = app.cells[@"movecopy.app.com.example.editor"];
+    XCTAssertTrue([editor waitForExistenceWithTimeout:15], @"%@", app.debugDescription);
+    XCTAssertTrue(app.cells[@"movecopy.app.com.example.social"].exists, @"the source app is offered first");
+    [self attachScreenshot:app name:@"movecopy-pick-app-zh"];
+    [editor tap];
+    XCUIElement *here = app.buttons[@"movecopy.here"];
+    XCTAssertTrue([here waitForExistenceWithTimeout:10]);
+    XCTAssertFalse(here.enabled, @"the container's top cannot take items");
+    XCUIElement *documents = app.cells[@"movecopy.folder.Documents"];
+    XCTAssertTrue([documents waitForExistenceWithTimeout:10], @"%@", app.debugDescription);
+    XCTAssertFalse(app.cells[@"movecopy.folder.SystemData"].exists, @"SystemData is not offered");
+    [documents tap];
+    XCUIElement *projects = app.cells[@"movecopy.folder.Projects"];
+    XCTAssertTrue([projects waitForExistenceWithTimeout:10], @"%@", app.debugDescription);
+    [projects tap];
+    XCTAssertTrue([self waitUntilEnabled:here timeout:10], @"%@", app.debugDescription);
+    [self attachScreenshot:app name:@"movecopy-pick-folder-zh"];
+    [here tap];
+    XCUIElement *confirmMove = app.alerts.buttons[@"移动"];
+    XCTAssertTrue([confirmMove waitForExistenceWithTimeout:10], @"%@", app.debugDescription);
+    [self attachScreenshot:app name:@"movecopy-confirm-zh"];
+    [confirmMove tap];
+    XCUIElement *closed = app.alerts.buttons[@"已关闭，继续"];
+    if ([closed waitForExistenceWithTimeout:5]) [closed tap];
+    XCTAssertTrue([app.alerts[@"已移动"] waitForExistenceWithTimeout:20], @"%@", app.debugDescription);
+    [self attachScreenshot:app name:@"movecopy-moved-zh"];
+    [app.alerts.buttons[@"确定"] tap];
+    NSPredicate *gone = [NSPredicate predicateWithFormat:@"exists == NO"];
+    XCTNSPredicateExpectation *left = [[XCTNSPredicateExpectation alloc] initWithPredicate:gone object:moveMe];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[left] timeout:15], XCTWaiterResultCompleted,
+                   @"the moved file leaves the source level: %@", app.debugDescription);
+
+    // Copy with a name clash: keep both.
+    XCUIElement *copyMe = lens.staticTexts[@"copy-me.txt"];
+    XCTAssertTrue([copyMe waitForExistenceWithTimeout:10]);
+    [copyMe swipeLeft];
+    XCUIElement *copy = app.buttons[@"复制"];
+    XCTAssertTrue([copy waitForExistenceWithTimeout:10]);
+    [copy tap];
+    XCTAssertTrue([editor waitForExistenceWithTimeout:15]);
+    [editor tap];
+    XCTAssertTrue([documents waitForExistenceWithTimeout:10]);
+    [documents tap];
+    XCTAssertTrue([projects waitForExistenceWithTimeout:10]);
+    [projects tap];
+    XCTAssertTrue([self waitUntilEnabled:here timeout:10]);
+    [here tap];
+    XCUIElement *confirmCopy = app.alerts.buttons[@"复制"];
+    XCTAssertTrue([confirmCopy waitForExistenceWithTimeout:10], @"%@", app.debugDescription);
+    [confirmCopy tap];
+    XCUIElement *keepBoth = app.buttons[@"movecopy.conflict.keepBoth"];
+    XCTAssertTrue([keepBoth waitForExistenceWithTimeout:15], @"%@", app.debugDescription);
+    XCTAssertFalse(app.buttons[@"movecopy.conflict.merge"].exists, @"a file cannot be merged");
+    [self attachScreenshot:app name:@"movecopy-conflict-zh"];
+    [keepBoth tap];
+    if ([closed waitForExistenceWithTimeout:5]) [closed tap];
+    XCTAssertTrue([app.alerts[@"已复制"] waitForExistenceWithTimeout:20], @"%@", app.debugDescription);
+    XCTAssertTrue(copyMe.exists, @"a copy leaves the source where it is");
+    [app.alerts.buttons[@"打开目标位置"] tap];
+    XCUIElement *target = app.tables[@"space.lens.table"];
+    XCTAssertTrue([target.staticTexts[@"copy-me 2.txt"] waitForExistenceWithTimeout:20], @"%@", app.debugDescription);
+    XCTAssertTrue(target.staticTexts[@"copy-me.txt"].exists, @"the file already there is untouched");
+    XCTAssertTrue(target.staticTexts[@"move-me.txt"].exists, @"the moved file arrived");
+    [self attachScreenshot:app name:@"movecopy-destination-zh"];
+    [app terminate];
+}
+
 - (void)testBackupFileRecoverySearchAndFilter
 {
     XCUIApplication *app = [self launchFeature:@"" language:@"en"
@@ -1476,7 +1583,7 @@
 
 - (void)testContainersEntryFromToolsMenu
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_APPEARANCE":@"light",
                               @"WQM_ICON_REMOTE":@"0"};
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-12-02-v2",
@@ -1701,7 +1808,7 @@
 
 - (void)testLegalGateAgreementFlow
 {
-    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:@"mumu.pduola.HDManager"];
+    XCUIApplication *app = [[XCUIApplication alloc] initWithBundleIdentifier:WQMUITargetBundle()];
     app.launchEnvironment = @{@"WQM_UI_FIXTURES":@"1", @"WQM_UI_APPEARANCE":@"light", @"WQM_ICON_REMOTE":@"0"};
     // Accepting an older text does not count: the updated disclaimer shows again.
     app.launchArguments = @[@"-WQMAcceptedDisclaimerVersion", @"2026-11-10-v1", @"-WQManagerLanguage", @"zh-Hans"];
@@ -1725,7 +1832,7 @@
 
     // Someone who cannot read Chinese can switch before agreeing.
     [app.buttons[@"legal.language"] tap];
-    XCTAssertTrue([app.staticTexts[@"Welcome to HDmanager"] waitForExistenceWithTimeout:10], @"the screen switches to English");
+    XCTAssertTrue([app.staticTexts[[@"Welcome to " stringByAppendingString:WQMUITargetName()]] waitForExistenceWithTimeout:10], @"the screen switches to English");
     [self attachScreenshot:app name:@"legal-gate-en"];
     [app.buttons[@"legal.agree"] tap];
     XCTAssertTrue([app.tables[@"apps.table"] waitForExistenceWithTimeout:15], @"agreeing opens the app");
@@ -1850,7 +1957,7 @@
     [transfer tap];
     XCTAssertTrue([app.cells[@"wifi.share.copy"] waitForExistenceWithTimeout:20], @"%@", app.debugDescription);
     XCTAssertTrue([[self element:app identifier:@"migration.qr.hidden"] exists], @"the code is not shown while recorded");
-    NSPredicate *hint = [NSPredicate predicateWithFormat:@"label CONTAINS %@", @"接收的手机需要 HDmanager 0.7.1 或更高版本"];
+    NSPredicate *hint = [NSPredicate predicateWithFormat:@"label CONTAINS %@", [NSString stringWithFormat:@"接收的手机需要 %@ 0.7.1 或更高版本", WQMUITargetName()]];
     XCTAssertTrue([[app.staticTexts matchingPredicate:hint].firstMatch exists]);
     [self attachScreenshot:app name:@"migration-send-recorded"];
     [app.cells[@"wifi.share.stop"] tap];

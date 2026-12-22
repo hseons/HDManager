@@ -20,7 +20,9 @@
 #import "WQMStorageService.h"
 #import "WQMRestoreService.h"
 #import "WQMAccessViewController.h"
+#ifdef HD_MANAGER
 #import "WQMActivationViewController.h"
+#endif
 #import "WQMTextDocumentViewController.h"
 #import "WQMBackupListCells.h"
 
@@ -161,7 +163,12 @@ static NSArray<NSArray<NSNumber *> *> *WQMSettingsSections(void)
         sections = @[
             @[@(WQMSettingsRowBackupStorage), @(WQMSettingsRowRetention), @(WQMSettingsRowLoadProfile)],
             @[@(WQMSettingsRowBackupEncryption), @(WQMSettingsRowCleanConfirmation), @(WQMSettingsRowSafety)],
+#ifdef HD_MANAGER
+            // The sandbox token (hotd0g) only exists in HD Manager.
             @[@(WQMSettingsRowLanguage), @(WQMSettingsRowAccess), @(WQMSettingsRowActivation), @(WQMSettingsRowIndex), @(WQMSettingsRowOperations)],
+#else
+            @[@(WQMSettingsRowLanguage), @(WQMSettingsRowAccess), @(WQMSettingsRowIndex), @(WQMSettingsRowOperations)],
+#endif
             @[@(WQMSettingsRowStorage), @(WQMSettingsRowTrash)],
             @[@(WQMSettingsRowTelegram), @(WQMSettingsRowGitHub), @(WQMSettingsRowDisclaimer),
               @(WQMSettingsRowLicense), @(WQMSettingsRowNotices)],
@@ -225,7 +232,7 @@ static UIImage *WQMSettingsAppIcon(NSString *name)
         _card.layer.cornerRadius = 28;
 
         NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-        NSString *name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"HDmanager";
+        NSString *name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: WQM_APP_NAME;
         _iconView = [[UIImageView alloc] initWithImage:WQMSettingsAppIcon(name)];
         _iconView.contentMode = UIViewContentModeScaleAspectFill;
         _iconView.layer.cornerRadius = 13;
@@ -514,7 +521,7 @@ static UIImage *WQMSettingsAppIcon(NSString *name)
         });
     }
 #endif
-#if DEBUG
+#if DEBUG && defined(HD_MANAGER)
     if ([NSProcessInfo.processInfo.environment[@"WQM_UI_SETTINGS_ACTIVATION"] boolValue] && !_presentedFixtureActivation) {
         _presentedFixtureActivation = YES;
         NSIndexPath *indexPath = [self indexPathForRow:WQMSettingsRowActivation];
@@ -627,7 +634,7 @@ static UIImage *WQMSettingsAppIcon(NSString *name)
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
-    if (section == WQMSettingsSectionAbout) return [NSString stringWithFormat:WQML(@"DEVELOPMENT_FOOTER", @"HDmanager %@ 为开发预览版本。"), _versionText ?: @""];
+    if (section == WQMSettingsSectionAbout) return [NSString stringWithFormat:WQML(@"DEVELOPMENT_FOOTER", @"{APP} %@ 为开发预览版本。"), _versionText ?: @""];
     return nil;
 }
 
@@ -826,7 +833,9 @@ static UIImage *WQMSettingsAppIcon(NSString *name)
             [self.navigationController pushViewController:[WQMAccessViewController new] animated:YES];
             return;
         case WQMSettingsRowActivation:
+#ifdef HD_MANAGER
             [self.navigationController pushViewController:[WQMActivationViewController new] animated:YES];
+#endif
             return;
         case WQMSettingsRowCleanConfirmation: {
             UISwitch *toggle = [cell.accessoryView isKindOfClass:UISwitch.class]
@@ -919,7 +928,7 @@ static UIImage *WQMSettingsAppIcon(NSString *name)
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:
         [NSURL URLWithString:[WQM_REPOSITORY_RELEASES_URL stringByAppendingString:@"/latest"]]];
     request.timeoutInterval = 12;
-    [request setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) HDmanager"
+    [request setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) " WQM_APP_NAME
    forHTTPHeaderField:@"User-Agent"];
     __weak typeof(self) weakSelf = self;
     [[NSURLSession.sharedSession dataTaskWithRequest:request

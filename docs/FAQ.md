@@ -171,7 +171,7 @@ the scope confirmation, but no typing.
 ### What happens if I delete something important?
 
 Cache and temporary files are, by contract, regenerable, but some apps keep
-offline content in `Library/Caches`. Read [SAFETY.md](../SAFETY.md); take a
+offline content in `Library/Caches`. Read [SAFETY.md](SAFETY.md); take a
 backup first if you are unsure.
 
 ### Does the app collect diagnostics?

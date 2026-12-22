@@ -3,19 +3,19 @@
 <p align="center"><img src="docs/images/icon.png" width="120" alt="HDmanager icon"></p>
 
 <p align="center">
-  <a href="https://github.com/hseons/HDManager/releases/latest"><img src="docs/images/readme-badges.svg" width="760" alt="version 0.7.1-1 · iOS 16.0+ · Objective-C / UIKit · GPLv3"></a>
+  <a href="https://github.com/hseons/HDManager/releases/latest"><img src="docs/images/readme-badges.svg" width="760" alt="version 0.7.2 · iOS 16.0+ · Objective-C / UIKit · GPLv3"></a>
 </p>
 
 <p align="center"><strong>An open-source iOS app data manager, backup tool and per-app cache cleaner for iOS 16.0 and later, powered by hotd0g.</strong></p>
 
 <p align="center">
-  <a href="README.zh-Hans.md">简体中文</a> ·
-  <a href="SAFETY.md">Safety</a> ·
+  <a href="docs/README.zh-Hans.md">简体中文</a> ·
+  <a href="docs/SAFETY.md">Safety</a> ·
   <a href="docs/IMPLEMENTATION.md">How it works</a> ·
   <a href="docs/BUILDING.md">Building</a>
 </p>
 
-HDmanager is a separate project from [WQManager](https://github.com/hseons/WQManager). They share the interface and `.wqbackup` format, but **HDmanager uses hotd0g for container access**. The apps can be installed side by side; this repository builds HDmanager only.
+HDmanager and [WQManager](https://github.com/hseons/WQManager) are developed as separate Xcode projects. Each app has its own target, share extension and release history. Both can be installed side by side and use the same `.wqbackup` format.
 
 ## What it does
 
@@ -60,7 +60,7 @@ The app and share extension both have an **iOS 16.0 minimum deployment target**.
 
 [hotd0g](https://github.com/lostfnm/hotd0g) is the upstream access technique by Simon Münch. **Its stated iOS 15.0–27.3 RC coverage describes hotd0g, not HDmanager's tested support.** HDmanager deliberately starts at iOS 16.0 for UI adaptation. Actual access depends on the iOS build and signing environment.
 
-HDmanager requests access to app data containers, `/Media`, and Mobile Documents through hotd0g. It does not switch to WQManager's worse_query backend when a hotd0g grant fails. The implementation is described in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+HDmanager requests access to app data containers, `/Media`, and Mobile Documents through hotd0g. When hotd0g's connection cannot be established at all (for example when the app runs as a LiveContainer guest), it falls back to WQManager's worse_query technique on iOS builds where that technique is not patched (iOS 27.3 beta 2 and later are patched). Under LiveContainer, the App Group folder reported by `NSFileManager` is a stand-in under LiveContainer's own group, while worse_query tokens are issued for the real group folder; HDmanager resolves the real group root (from the token's covered path, then the container manager) before swapping `Library/Caches`. The implementation is described in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
 
 Local tests, a simulator Debug build and an unsigned device-target Release build passed for this release. **Share-sheet import on iOS 16/17 devices and first-load speed on devices remain unverified.** The simulator screenshots are UI samples, not compatibility evidence.
 
@@ -81,7 +81,7 @@ This does **not** turn one explicit provisioning profile into a universal profil
 
 ## Language and project relationship
 
-The app has Simplified Chinese and English UI; change the language in Settings. This README is in English, with a [Simplified Chinese version](README.zh-Hans.md).
+The app has Simplified Chinese and English UI; change the language in Settings. This README is in English, with a [Simplified Chinese version](docs/README.zh-Hans.md).
 
 | | HDmanager | WQManager |
 |---|---|---|
@@ -89,4 +89,4 @@ The app has Simplified Chinese and English UI; change the language in Settings. 
 | Data focus | App data containers | App Group containers |
 | Minimum deployment target | iOS 16.0 | iOS 26.0 |
 
-The `.wqbackup` package format is shared, but app-local storage and signing are independent. Read [SAFETY.md](SAFETY.md) before changing other apps' data. License and upstream credits: [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The `.wqbackup` package format is shared, but app-local storage and signing are independent. Read [SAFETY.md](docs/SAFETY.md) before changing other apps' data. License and upstream credits: [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).

@@ -1,3 +1,4 @@
+#import "WQMProjectLinks.h"
 #import "WQMCreditsViewController.h"
 #import "WQMLanguageManager.h"
 #import "WQMMarkdownRenderer.h"
@@ -211,7 +212,7 @@
 
     WQMCredit *joihouse = [WQMCredit new];
     joihouse.name = @"JoiHouse";
-    joihouse.project = @"WQManager";
+    joihouse.project = WQM_REPOSITORY_NAME;
     joihouse.role = WQML(@"CREDITS_ROLE_JOIHOUSE", @"界面重做与日常维护");
     joihouse.urlString = @"https://github.com/JoiHouse";
     joihouse.avatarName = @"AvatarJoiHouse";
@@ -247,7 +248,7 @@
     intro.textColor = WQMTheme.textSecondaryColor;
     intro.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     intro.text = WQML(@"CREDITS_INTRO",
-                      @"HDmanager 的容器访问层改编自以下开源项目。轻点项目卡片可打开项目主页。");
+                      @"{APP} 的容器访问层改编自以下开源项目。轻点项目卡片可打开项目主页。");
     CGFloat width = MAX(CGRectGetWidth(self.view.bounds) - 48, 0);
     CGSize fit = [intro sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
     intro.frame = CGRectMake(0, 0, width, fit.height + 24);

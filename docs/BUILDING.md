@@ -17,7 +17,7 @@
 | App Group (share inbox) | `group.mumu.wqmanager.hotd0g` |
 | Scheme | `HDManager` |
 | Deployment target | `16.0` |
-| Marketing version | `0.7.1-1` (build `11`) |
+| Marketing version | `0.7.2` (build `13`) |
 
 If you fork the project, change the bundle identifiers and both entitlements
 templates to your own values. Keep the extension bundle id prefixed with the
@@ -123,7 +123,7 @@ HDmanager-<marketing-version>-dSYM.zip
 
 The IPA is `ldid`-signed with the bundle identifier the build produced. The
 `.sha256` file contains only the digest, and the dSYM zip contains
-`HDManager.app.dSYM` and `WQManagerShare.appex.dSYM`.
+`HDManager.app.dSYM` and `HDManagerShare.appex.dSYM`.
 
 ### Who signs, and with what
 
@@ -156,6 +156,23 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 `DEPLOYMENT_POSTPROCESSING=YES` makes a plain `build` strip the binaries. The
 dSYM is written either way, so crash logs still symbolicate.
+
+### Check before publishing
+
+```sh
+scripts/check_release.sh dist/HDmanager-<marketing-version>.ipa
+```
+
+The release check shared with WQManager
+recognises HD Manager by its bundle identifier and checks it against the
+`HDManager` and `HDManagerShare` targets: bundle identifiers, version, build,
+minimum iOS 16.0, the entitlements in `HDManager/HDManager.entitlements`
+and `WQManagerShare/HDManagerShare.entitlements` with App Group
+`group.mumu.wqmanager.hotd0g`, a Release build, and a dated section in
+`docs/CHANGELOG.md`. The `application-identifier`, team identifier and
+`get-task-allow` this script signs with are accepted only as
+`<TEAM>.<bundle id>`, `<TEAM>` and `false` for each bundle; anything else added,
+such as `keychain-access-groups`, fails the check.
 
 ## Tests
 
@@ -265,12 +282,12 @@ the build's `DerivedSources` directory. This is a build-environment problem, not
 an asset-catalog problem. In order:
 
 1. Quit Xcode and delete the project's DerivedData:
-   `rm -rf ~/Library/Developer/Xcode/DerivedData/HDManager-*`
+   `rm -rf ~/Library/Developer/Xcode/DerivedData/WQManager-*`
 2. Reopen the project and do a clean build.
 3. If it persists, restart the build service:
    `pkill -f XCBBuildService`
 4. Check disk space and file ownership of
-   `DerivedData/HDManager-*/Build/Intermediates.noindex/.../DerivedSources`.
+   `DerivedData/WQManager-*/Build/Intermediates.noindex/.../DerivedSources`.
 5. As a last resort disable symbol generation:
    `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS=NO`.
 
@@ -299,11 +316,12 @@ Install a Debug simulator build first. The UI suite uses an already installed
 It never scans real app data. Supply a booted simulator UDID:
 
 ```sh
-python3 tests/UI/prepare_fixtures.py SIMULATOR_UDID
-xcodebuild -project tests/UI/WQMUITests.xcodeproj -scheme WQMUITests \
-  -destination 'platform=iOS Simulator,id=SIMULATOR_UDID' \
-  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+bash tests/UI/run_ui_tests.sh SIMULATOR_UDID /path/to/Debug-iphonesimulator/HDManager.app
 ```
+
+The script installs the app, prepares fixtures in its container and runs the
+suite against the bundle ID and display name read from that `.app`, so the same
+suite also runs against `WQManager.app`.
 
 The suite covers plist navigation, SQLite paging/export, file search, direct
 access diagnostics, large-image preview, truncated-text layout, the restore
@@ -320,7 +338,8 @@ environment, so `xcrun simctl launch` needs the `SIMCTL_CHILD_` prefix.
 Hosted macOS runners use Xcode 26+ and an isolated conventional project generated
 from `project.xcproj` settings. `tests/prepare_ci_project.rb` needs the pinned
 `xcodeproj` gem (1.27.0), copies only the two source folders into a new destination,
-and includes the share extension, shared inbox source, localized resources and
+builds every target of `project.xcproj` (both apps and both share extensions) with
+the same membership exceptions, and includes the share extension, shared inbox source, localized resources and
 SQLite linkage. It never edits the main Xcode 27.2 project. CI builds this copy,
 creates its own iOS 26+ simulator, and runs the same UI suite. For a local check:
 

@@ -410,7 +410,7 @@ static NSURL *kWQMLegalTermsURL;
 
     UILabel *title = [self labelWithFont:WQMLegalFont(UIFontTextStyleLargeTitle, UIFontWeightBold)
                                    color:WQMTheme.textPrimaryColor];
-    title.text = WQML(@"LEGAL_WELCOME", @"欢迎使用 HDmanager");
+    title.text = WQML(@"LEGAL_WELCOME", @"欢迎使用 {APP}");
     title.textAlignment = NSTextAlignmentCenter;
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     title.accessibilityIdentifier = @"legal.title";

@@ -36,8 +36,8 @@ sed "s/TEAM_ID/$TEAM/g; s|mumu.pduola.HDManager</string>|mumu.pduola.HDManager.S
   "$ENT" > "$TMP/ent-share.plist"
 
 ldid -S"$TMP/ent-app.plist" "$APP/HDManager"
-if [[ -f "$APP/PlugIns/WQManagerShare.appex/WQManagerShare" ]]; then
-  ldid -S"$TMP/ent-share.plist" "$APP/PlugIns/WQManagerShare.appex/WQManagerShare"
+if [[ -f "$APP/PlugIns/HDManagerShare.appex/HDManagerShare" ]]; then
+  ldid -S"$TMP/ent-share.plist" "$APP/PlugIns/HDManagerShare.appex/HDManagerShare"
 fi
 
 echo "signed with team $TEAM"
@@ -53,7 +53,7 @@ shasum -a 256 "$OUT" | awk '{print $1}' > "$OUT.sha256"
 DSYM_OUT="$ROOT/dist/HDmanager-${MARKETING}-dSYM.zip"
 DSYMS=""
 [[ -d "$BUILD_DIR/HDManager.app.dSYM" ]] && DSYMS="HDManager.app.dSYM"
-[[ -d "$BUILD_DIR/WQManagerShare.appex.dSYM" ]] && DSYMS="$DSYMS WQManagerShare.appex.dSYM"
+[[ -d "$BUILD_DIR/HDManagerShare.appex.dSYM" ]] && DSYMS="$DSYMS HDManagerShare.appex.dSYM"
 if [[ -n "$DSYMS" ]]; then
   rm -f "$DSYM_OUT"
   ( cd "$BUILD_DIR" && zip -qry "$DSYM_OUT" $DSYMS )

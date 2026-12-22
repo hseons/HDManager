@@ -114,11 +114,16 @@ void WQMStyleSettingsHeader(UIView *view, UITableView *tableView, NSInteger sect
     if (![view isKindOfClass:UITableViewHeaderFooterView.class]) return;
     UITableViewHeaderFooterView *header = (UITableViewHeaderFooterView *)view;
     UIListContentConfiguration *content;
+#if __IPHONE_OS_VERSION_MIN_REQUIRED >= 180000
+    content = [UIListContentConfiguration headerConfiguration];
+#else
+    // Only builds that still run before iOS 18 (HD Manager) need the older header.
     if (@available(iOS 18.0, *)) {
         content = [UIListContentConfiguration headerConfiguration];
     } else {
         content = [UIListContentConfiguration groupedHeaderConfiguration];
     }
+#endif
     content.text = title;
     content.textProperties.font = WQMScaledFont(13.5, UIFontWeightMedium, UIFontTextStyleFootnote, 26);
     content.textProperties.color = UIColor.secondaryLabelColor;

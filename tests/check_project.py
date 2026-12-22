@@ -41,7 +41,7 @@ for language in ('en', 'zh-Hans'):
     assert not {key for key, value in strings[language].items()
                 if 'WQManager' in value and key not in historical_keys}, f'old app name in {language} UI'
     assert 'WQManager' not in (SOURCE / f'{language}.lproj/InfoPlist.strings').read_text()
-    assert 'group.mumu.wqmanager.hotd0g' in strings[language]['CONTAINERS_NO_APP_GROUP']
+    assert 'group.mumu.wqmanager.hotd0g' in strings[language]['CONTAINERS_NO_APP_GROUP_HD']
 assert 'WQManager' not in (SOURCE / 'WQMConsentStore.m').read_text()
 for key in used:
     pattern = r'%(?:\d+\$)?(?:[-+0 #]*\d*(?:\.\d+)?)?(?:hh|ll|h|l|z|t|j)?[@diuoxXfFeEgGcCsSpaA]'
@@ -53,11 +53,11 @@ project_text = (ROOT / 'HDManager.xcodeproj/project.xcproj').read_text()
 project = json.loads(re.sub(r',\s*(?=[}\]])', '', project_text))
 targets = {target['name']: target for target in project['targets']}
 assert targets['HDManager']['build-settings']['IPHONEOS_DEPLOYMENT_TARGET'] == '16.0'
-assert targets['WQManagerShare']['build-settings']['IPHONEOS_DEPLOYMENT_TARGET'] == '16.0'
+assert targets['HDManagerShare']['build-settings']['IPHONEOS_DEPLOYMENT_TARGET'] == '16.0'
 assert targets['HDManager']['build-settings']['INFOPLIST_KEY_CFBundleDisplayName'] == 'HDmanager'
 with (SOURCE / 'HDManager.entitlements').open('rb') as file:
     app_entitlements = plistlib.load(file)
-with (ROOT / 'WQManagerShare/WQManagerShare.entitlements').open('rb') as file:
+with (ROOT / 'WQManagerShare/HDManagerShare.entitlements').open('rb') as file:
     share_entitlements = plistlib.load(file)
 assert app_entitlements['com.apple.security.application-groups'] == share_entitlements['com.apple.security.application-groups']
 with (SOURCE / 'Info-HDManager.plist').open('rb') as file:
@@ -66,13 +66,17 @@ assert app_info['CFBundleURLTypes'][0]['CFBundleURLSchemes'] == ['hdmanager']
 assert app_info['CFBundleDisplayName'] == 'HDmanager'
 assert app_info['CFBundleName'] == 'HDmanager'
 assert '#define WQM_REPOSITORY_NAME @"HDManager"' in (SOURCE / 'WQMProjectLinks.h').read_text()
-with (ROOT / 'WQManagerShare/Info.plist').open('rb') as file:
+with (ROOT / 'WQManagerShare/Info-HDManagerShare.plist').open('rb') as file:
     share_info = plistlib.load(file)
 assert share_info['CFBundleDisplayName'] == 'HDmanager'
 sign_script = (ROOT / 'scripts/sign_hdmanager_ldid.sh').read_text()
 assert 'HDmanager-${MARKETING}.ipa' in sign_script
 assert 'HDmanager-${MARKETING}-dSYM.zip' in sign_script
-assert 'hdmanager://import' in (ROOT / 'WQManagerShare/ShareViewController.m').read_text()
+assert 'HDManagerShare.appex' in sign_script
+assert targets['HDManager']['build-settings']['MARKETING_VERSION'] == '0.7.2'
+assert '## [0.7.2]' in (ROOT / 'CHANGELOG.md').read_text()
+assert 'WQM_URL_SCHEME @"://import"' in (ROOT / 'WQManagerShare/ShareViewController.m').read_text()
+assert '#define WQM_URL_SCHEME @"hdmanager"' in (SOURCE / 'WQMProjectLinks.h').read_text()
 share_strings = {}
 for language in ('en', 'zh-Hans'):
     path = ROOT / 'WQManagerShare' / f'{language}.lproj/Localizable.strings'

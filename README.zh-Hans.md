@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hseons/HDManager/releases/latest"><img src="docs/images/readme-badges.svg" width="760" alt="version 0.7.1-1 · iOS 16.0+ · Objective-C / UIKit · GPLv3"></a>
+  <a href="https://github.com/hseons/HDManager/releases/latest"><img src="docs/images/readme-badges.svg" width="760" alt="version 0.7.2 · iOS 16.0+ · Objective-C / UIKit · GPLv3"></a>
 </p>
 
 <p align="center">
@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a>
+  <a href="docs/README.md">English</a>
   &nbsp;·&nbsp;
   <a href="docs/IMPLEMENTATION.md">实现说明</a> ·
-  <a href="SAFETY.md">安全</a> ·
-  <a href="DISCLAIMER.md">免责声明</a> ·
+  <a href="docs/SAFETY.md">安全</a> ·
+  <a href="docs/DISCLAIMER.md">免责声明</a> ·
   <a href="docs/BUILDING.md">构建</a>
 </p>
 
@@ -25,13 +25,12 @@
 > [hotd0g](https://github.com/lostfnm/hotd0g)（Simon Münch，GPL-3.0）公开的
 > `siriactionsd` XPC 缺陷与 `PhotosFileProvider` 路径穿越。
 >
-> 读写其他 App 的数据有破坏风险。使用前先读 [SAFETY.md](SAFETY.md)，并对重要
+> 读写其他 App 的数据有破坏风险。使用前先读 [SAFETY.md](docs/SAFETY.md)，并对重要
 > 数据做独立备份。
 
 ## 这是什么
 
-HDmanager 是一款独立维护的 iOS App 数据管理工具，访问层只使用 hotd0g，
-不依赖 WQManager 运行。本仓库只构建 HDmanager；两个 App 可以共存，沿用 `.wqbackup` 格式并备份互读。
+HDmanager 和 WQManager 各自使用独立的 Xcode 工程维护，各有独立的主程序、分享扩展和发布版本。两个 App 可以单独安装或共存，使用相同的 `.wqbackup` 备份格式。
 
 | | HDmanager | WQManager |
 |---|---|---|
@@ -115,7 +114,7 @@ HDmanager-0.7.1-1.ipa.sha256
 HDmanager-0.7.1-1-dSYM.zip
 ```
 
-`-dSYM.zip` 内含 `HDManager.app.dSYM` 和分享扩展的 `WQManagerShare.appex.dSYM`，
+`-dSYM.zip` 内含 `HDManager.app.dSYM` 和分享扩展的 `HDManagerShare.appex.dSYM`，
 用于崩溃符号化。
 
 ## 安装
@@ -149,6 +148,13 @@ HDmanager 的直连路线不需要 `com.apple.siri.VoiceShortcuts.xpc`；但作�
 这些工具会重新签名。重签后仍要检查 App 的 Bundle ID 是否与描述文件匹配、
 签名是否包含对应的 `application-identifier`；不匹配可能导致安装失败，
 缺少该 entitlement 则可能使 hotd0g 连接返回 `CONNECTION_INTERRUPTED`。
+在 LiveContainer 这类访客环境里 hotd0g 服务可能无法连接，此时访问层会在
+worse_query 尚未被系统修补的 iOS 版本上回落到 worse_query（iOS 27.3 beta 2 起已修补）。
+LiveContainer 内 `NSFileManager` 给出的 App Group 目录是 LiveContainer 自己组下的替身目录，
+而 worse_query 的访问令牌针对真实组目录签发；访问层会先通过令牌覆盖的目录（其次容器管理器）
+解析出真实组根目录，再执行 `Library/Caches` 交换。
+
+即使 App 容器父目录仍无法直接打开，扫描会继续用 LaunchServices 数据库和按容器授权来枚举 App，而不是停在“no app containers / failed”。
 
 装好后启动，日志应出现：
 
@@ -229,7 +235,7 @@ xcodebuild -project HDManager.xcodeproj \
 1. 把 HDManager.entitlements 的 TEAM_ID 替换成参数
 2. ldid -S 签主 App 和扩展，扩展使用自己的 app id
 3. 打包 app 为 IPA，写 .sha256
-4. 打包 HDManager.app.dSYM 和 WQManagerShare.appex.dSYM 为 -dSYM.zip
+4. 打包 HDManager.app.dSYM 和 HDManagerShare.appex.dSYM 为 -dSYM.zip
 ```
 
 产物：
@@ -295,4 +301,4 @@ HDmanager 以 GPL-3.0 发布，与 WQManager 和 hotd0g 一致。
 - hotd0g：Copyright (C) 2026 Simon Münch (lostfnm)，GPL-3.0
 - WQManager：Copyright (C) 2026 hseons，GPL-3.0
 
-改编与归属说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+改编与归属说明见 [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md)。

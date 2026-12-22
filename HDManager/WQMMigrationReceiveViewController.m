@@ -99,7 +99,7 @@ static const unsigned long long WQMMigrationPhotoLimit = 40ULL * 1024 * 1024;
 {
     for (AVMetadataMachineReadableCodeObject *item in objects) {
         if (![item isKindOfClass:AVMetadataMachineReadableCodeObject.class] ||
-            !([item.stringValue hasPrefix:@"hdmanager://receive?"] || [item.stringValue hasPrefix:@"wqmanager://receive?"])) continue;
+            ![WQMMigrationCode hasReceivePrefix:item.stringValue]) continue;
         [self finish:item.stringValue unavailable:NO];
         return;
     }

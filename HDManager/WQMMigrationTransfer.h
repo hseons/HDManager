@@ -3,7 +3,7 @@
 @class WQMBackupRecord;
 NS_ASSUME_NONNULL_BEGIN
 
-/// hdmanager://receive?url=<http://private-address:port/uuid>&sha256=<64 hex>&key=<43 base64url>
+/// wqmanager://receive?url=<http://private-address:port/uuid>&sha256=<64 hex>&key=<43 base64url>
 /// (docs/BACKUP_ENCRYPTION_PLAN.md §8.3): where to download, the digest of the file, and the
 /// one-time 256-bit transfer key that opens it. Exactly these three; the key is checked for
 /// length and characters. Shown as a QR code face to face, so the key never crosses the network.
@@ -16,6 +16,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// A code from WQManager 0.7.0 (no transfer key): not accepted, but recognised, so the person
 /// is told to update the sending phone rather than that the code is invalid.
 + (BOOL)isLegacyCode:(NSString *)code;
+/// Whether the text starts like a transfer code this app reads (scheme://receive?),
+/// so a camera or photo can skip unrelated QR codes before parsing.
++ (BOOL)hasReceivePrefix:(NSString *)text;
 @end
 
 @interface WQMMigrationTransfer : NSObject
