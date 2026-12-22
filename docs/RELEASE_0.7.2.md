@@ -1,6 +1,6 @@
 # HDmanager 0.7.2
 
-Released 2026-12-22 · Build 13 · Requires iOS 16.0 or later.
+Released 2026-12-22 · Build 14 · Requires iOS 16.0 or later.
 
 Changes since 0.7.1-1:
 
@@ -11,6 +11,7 @@ Changes since 0.7.1-1:
 - Identify access reports and history exports by the HDManager prefix. The maintainer credit now names the current project.
 - Keep the progress banner clear of the Dynamic Island when Reduce Motion is on.
 - When the container parent cannot be opened directly (for example inside LiveContainer), continue scanning through the standard enumeration path and report the failure reason in scan diagnostics.
+- On iOS 27.3.1, resolve app names from the latest LaunchServices store layout, including scans that list app containers directly. Scan diagnostics now include name-store details, and the tools menu can copy them.
 
 ## Upgrading
 
@@ -22,6 +23,6 @@ Check iOS 16/17 layout, share import and return, both languages and appearances,
 
 ## Release assets
 
-- `HDmanager-0.7.2.ipa` — 0.7.2 (build 13), ldid-signed (Team `7CWD652HZ9`), App Group `group.mumu.wqmanager.hotd0g`
+- `HDmanager-0.7.2.ipa` — 0.7.2 (build 14), ldid-signed (Team `7CWD652HZ9`), App Group `group.mumu.wqmanager.hotd0g`
 - `HDmanager-0.7.2.ipa.sha256` — `1fb7aa73eefbfb0a087cf3a240a5590e5b3a0d2fccf7787d5fedc25e9cbce7bc`
 - `HDmanager-0.7.2-dSYM.zip` — debug symbols

@@ -109,7 +109,7 @@
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "CODE_SIGN_ENTITLEMENTS": "HDManager/HDManager.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "13",
+        "CURRENT_PROJECT_VERSION": "14",
         "DEVELOPMENT_TEAM": "CV5JBJWP3N",
         "GCC_PREPROCESSOR_DEFINITIONS": [
           "$(inherited)",
@@ -156,7 +156,7 @@
         "APPLICATION_EXTENSION_API_ONLY": "YES",
         "CODE_SIGN_ENTITLEMENTS": "WQManagerShare/HDManagerShare.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "13",
+        "CURRENT_PROJECT_VERSION": "14",
         "DEVELOPMENT_TEAM": "CV5JBJWP3N",
         "GCC_PREPROCESSOR_DEFINITIONS": [
           "$(inherited)",
