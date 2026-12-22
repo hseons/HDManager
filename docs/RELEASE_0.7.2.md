@@ -24,5 +24,5 @@ Check iOS 16/17 layout, share import and return, both languages and appearances,
 ## Release assets
 
 - `HDmanager-0.7.2.ipa` — 0.7.2 (build 14), ldid-signed (Team `7CWD652HZ9`), App Group `group.mumu.wqmanager.hotd0g`
-- `HDmanager-0.7.2.ipa.sha256` — `1fb7aa73eefbfb0a087cf3a240a5590e5b3a0d2fccf7787d5fedc25e9cbce7bc`
+- `HDmanager-0.7.2.ipa.sha256` — `48fbf1ef3426a0114d0883d4b492c12cf6441d27c0545258b13ea112b9fae6fb`
 - `HDmanager-0.7.2-dSYM.zip` — debug symbols
