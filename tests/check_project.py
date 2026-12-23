@@ -73,8 +73,8 @@ sign_script = (ROOT / 'scripts/sign_hdmanager_ldid.sh').read_text()
 assert 'HDmanager-${MARKETING}.ipa' in sign_script
 assert 'HDmanager-${MARKETING}-dSYM.zip' in sign_script
 assert 'HDManagerShare.appex' in sign_script
-assert targets['HDManager']['build-settings']['MARKETING_VERSION'] == '0.7.2'
-assert '## [0.7.2]' in (ROOT / 'CHANGELOG.md').read_text()
+assert targets['HDManager']['build-settings']['MARKETING_VERSION'] == '0.7.3'
+assert '## [0.7.3]' in (ROOT / 'CHANGELOG.md').read_text()
 assert 'WQM_URL_SCHEME @"://import"' in (ROOT / 'WQManagerShare/ShareViewController.m').read_text()
 assert '#define WQM_URL_SCHEME @"hdmanager"' in (SOURCE / 'WQMProjectLinks.h').read_text()
 share_strings = {}

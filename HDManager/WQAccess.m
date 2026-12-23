@@ -381,7 +381,12 @@ WQAppRunState wq_app_run_state(NSString *bundleID)
     BOOL answered = NO;
     int pid = wq_process_lookup(bundleID, &answered);
     if (!answered) return WQAppRunStateUnknown;
-    return pid > 0 ? WQAppRunStateRunning : WQAppRunStateNotRunning;
+    if (pid > 0) return WQAppRunStateRunning;
+    // The app list only contains installed native containers. A LiveContainer
+    // guest uses its own virtual container under the host and is not a restore
+    // target, so FrontBoardServices' answer for an installed bundle is valid
+    // even when HDManager itself runs as a LiveContainer guest.
+    return WQAppRunStateNotRunning;
 }
 
 BOOL wq_system_areas_reachable(void)
@@ -529,6 +534,15 @@ static BOOL wq_grant_opens(NSString *path)
 BOOL wq_grant(NSString *path)
 {
     return wq_grant_with_diagnostics(path, NULL, NULL);
+}
+
+// Optional hook used by the shared tree helpers in WQAppsSupport.h. The
+// helpers are also compiled into the macOS fixtures, where WQAccess.m is not
+// linked; dlsym keeps that build valid without changing their signatures.
+__attribute__((used, visibility("default")))
+BOOL WQAppsSupportRequestAccess(NSString *path)
+{
+    return path.length ? wq_grant(path) : NO;
 }
 
 #ifdef HD_MANAGER
