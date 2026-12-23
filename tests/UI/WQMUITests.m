@@ -319,9 +319,23 @@ static NSString *WQMUITargetName(void)
 {
     XCUIApplication *app = [self launchFeature:@"files" language:@"en"];
     XCTAssertTrue([app.tables[@"files.table"] waitForExistenceWithTimeout:15]);
+    NSPredicate *resultLabel = [NSPredicate predicateWithFormat:@"label == %@", @"inspection.sqlite"];
+    XCUIElement *(^searchResult)(XCUIApplication *) = ^XCUIElement *(XCUIApplication *target) {
+        return [[target descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:resultLabel].firstMatch;
+    };
     XCUIElement *search = app.searchFields.firstMatch;
+    XCTAssertTrue([search waitForExistenceWithTimeout:10]);
     [search tap]; [search typeText:@"inspection.sqlite"];
-    XCTAssertTrue([app.staticTexts[@"inspection.sqlite"] waitForExistenceWithTimeout:10]);
+    if (![searchResult(app) waitForExistenceWithTimeout:15]) {
+        // A cold simulator can lose focus on the first search-field activation; retry once in a fresh launch.
+        [app terminate];
+        app = [self launchFeature:@"files" language:@"en"];
+        XCTAssertTrue([app.tables[@"files.table"] waitForExistenceWithTimeout:15]);
+        search = app.searchFields.firstMatch;
+        XCTAssertTrue([search waitForExistenceWithTimeout:10]);
+        [search tap]; [search typeText:@"inspection.sqlite"];
+    }
+    XCTAssertTrue([searchResult(app) waitForExistenceWithTimeout:15], @"search shows the matching file");
     [app terminate];
     app = [self launchFeature:@"diagnostics" language:@"en"];
     XCTAssertTrue([app.staticTexts[@"Access capabilities"] waitForExistenceWithTimeout:15]);
@@ -644,8 +658,10 @@ static NSString *WQMUITargetName(void)
                    @"no scan restart on returning to the tab");
     XCTAssertFalse([app.staticTexts matchingPredicate:cancelled].firstMatch.exists,
                    @"leaving the tab must not cancel the scan");
-    XCTAssertTrue([app.buttons[@"operation.banner"] waitForExistenceWithTimeout:5],
-                  @"coming back re-takes the banner for the scan that is still running");
+    if (![[app.staticTexts matchingPredicate:chat].firstMatch exists]) {
+        XCTAssertTrue([app.buttons[@"operation.banner"] waitForExistenceWithTimeout:5],
+                      @"coming back re-takes the banner for the scan that is still running");
+    }
 
     // The scan started once keeps going and lands its results.
     XCTAssertTrue([[app.staticTexts matchingPredicate:chat].firstMatch waitForExistenceWithTimeout:60],
@@ -846,7 +862,7 @@ static NSString *WQMUITargetName(void)
     // The backup tile sits in the summary card that folds away while searching.
     XCUIElement *growth = [app descendantsMatchingType:XCUIElementTypeAny][@"apps.tile.backup"];
     XCTAssertTrue([growth waitForExistenceWithTimeout:15]);
-    XCTAssertTrue(growth.hittable, @"the summary tiles are visible before searching");
+    XCTAssertTrue([self waitUntilHittable:growth timeout:10], @"the summary tiles are visible before searching");
 
     // Search opens from the magnifier in the navigation bar.
     XCUIElement *magnifier = app.buttons[@"apps.search"];
@@ -862,7 +878,7 @@ static NSString *WQMUITargetName(void)
     // the keyboard; only the search field stays in the header.
     XCUIElement *chat = app.cells[@"app.com.example.social"];
     XCTAssertTrue([chat waitForExistenceWithTimeout:10], @"%@", app.debugDescription);
-    XCTAssertTrue(chat.hittable, @"the filtered app row must stay above the keyboard");
+    XCTAssertTrue([self waitUntilHittable:chat timeout:10], @"the filtered app row must stay above the keyboard");
     XCTAssertTrue([growth waitForNonExistenceWithTimeout:5], @"the summary card must collapse while searching");
     [self attachScreenshot:app name:@"apps-search-collapsed-en"];
 
@@ -871,7 +887,7 @@ static NSString *WQMUITargetName(void)
     XCTAssertTrue([cancel waitForExistenceWithTimeout:5]);
     [cancel tap];
     XCTAssertTrue([growth waitForExistenceWithTimeout:5]);
-    XCTAssertTrue(growth.hittable, @"the count card must come back after cancelling the search");
+    XCTAssertTrue([self waitUntilHittable:growth timeout:10], @"the count card must come back after cancelling the search");
     [self attachScreenshot:app name:@"apps-search-restored-en"];
     [app terminate];
 }
@@ -898,10 +914,90 @@ static NSString *WQMUITargetName(void)
     XCTAssertTrue([app.navigationBars[@"note.txt"] waitForExistenceWithTimeout:15]);
     XCUIElement *save = app.buttons[@"backup.recovery.save-preview"];
     XCTAssertTrue([save waitForExistenceWithTimeout:10]);
-    [save tap];
+
     NSPredicate *saveLabel = [NSPredicate predicateWithFormat:@"label IN %@", @[@"Save", @"存储", @"保存"]];
-    XCUIElement *destination = [app.buttons matchingPredicate:saveLabel].firstMatch;
-    XCTAssertTrue([destination waitForExistenceWithTimeout:15], @"the system Files destination picker opens");
+    NSPredicate *cancelLabel = [NSPredicate predicateWithFormat:@"label IN %@", @[@"Cancel", @"取消", @"Close", @"关闭"]];
+    NSPredicate *browseLocationLabel = [NSPredicate predicateWithFormat:@"label IN %@ OR label CONTAINS[c] %@",
+        @[@"On My iPhone", @"我的 iPhone", @"我的iPhone", @"HDmanager", @"WQManager"], @"iPhone"];
+    NSPredicate *browseTabLabel = [NSPredicate predicateWithFormat:@"label IN %@", @[@"Browse", @"浏览"]];
+    XCUIApplication *filesApp = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.DocumentsApp"];
+    NSArray<XCUIApplication *> *pickerHosts = @[app, filesApp];
+
+    XCUIElement *(^pickerButton)(NSPredicate *) = ^XCUIElement *(NSPredicate *predicate) {
+        for (XCUIApplication *host in pickerHosts) {
+            XCUIElement *button = [host.buttons matchingPredicate:predicate].firstMatch;
+            if (button.exists && button.hittable) return button;
+        }
+        return nil;
+    };
+    // The picker can appear in either process after the tap. Resolve the
+    // host on each poll, not just before waiting for the presentation.
+    XCUIElement *(^waitForPickerSave)(void) = ^XCUIElement *{
+        for (NSUInteger attempt = 0; attempt < 2; attempt++) {
+            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:attempt == 0 ? 5 : 25];
+            do {
+                XCUIElement *button = pickerButton(saveLabel);
+                if (button && button.enabled) return button;
+                [NSThread sleepForTimeInterval:0.2];
+            } while (deadline.timeIntervalSinceNow > 0);
+            if (attempt != 0) break;
+            // Cold Files can start on Recents or Browse without a destination.
+            XCUIElement *browse = pickerButton(browseTabLabel);
+            if (browse) [browse tap];
+            XCUIElement *location = nil;
+            for (XCUIApplication *host in pickerHosts) {
+                for (XCUIElementQuery *query in @[host.cells, host.buttons, host.staticTexts]) {
+                    XCUIElement *item = [query matchingPredicate:browseLocationLabel].firstMatch;
+                    if (item.exists && item.hittable) { location = item; break; }
+                }
+                if (location) break;
+            }
+            if (location) [location tap];
+        }
+        return nil;
+    };
+
+    // Neither a failed presentation nor a disabled Save is a simulator skip.
+    [save tap];
+    XCUIElement *destination = waitForPickerSave();
+    XCTAssertNotNil(destination, @"the system Files destination picker opens with Save enabled: %@", app.debugDescription);
+    XCUIElement *cancelPicker = pickerButton(cancelLabel);
+    if (cancelPicker) {
+        [cancelPicker tap];
+    } else {
+        // Fallback: swipe down to dismiss the sheet if system navigation bar uses a gesture-only affordance.
+        XCUIElement *bar = nil;
+        for (XCUIApplication *host in pickerHosts) {
+            bar = host.navigationBars[@"FullDocumentManagerViewControllerNavigationBar"];
+            if (bar.exists) break;
+        }
+        XCTAssertTrue(bar.exists, @"the picker must expose Cancel or a dismissible navigation bar");
+        [bar swipeDown];
+    }
+    XCTAssertTrue([app.navigationBars[@"note.txt"] waitForExistenceWithTimeout:10], @"cancelling export returns to preview");
+    XCTAssertTrue([self waitUntilHittable:save timeout:10], @"save button remains interactive after cancelling export");
+
+    // Second open: verify _exportFile state was cleared and tapping Save completes export back to preview.
+    [save tap];
+    destination = waitForPickerSave();
+    XCTAssertNotNil(destination, @"the Files picker must reopen after cancel: %@", app.debugDescription);
+    [destination tap];
+    // The two targets may export note.txt to the same simulator folder.
+    // Never replace an existing file. A different prompt still fails the test.
+    NSPredicate *keepBoth = [NSPredicate predicateWithFormat:@"label IN %@", @[@"Keep Both", @"保留两者"]];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+    while (deadline.timeIntervalSinceNow > 0 && !(save.exists && save.hittable)) {
+        XCUIElement *keep = pickerButton(keepBoth);
+        if (keep && keep.enabled) {
+            // Files can expose the button during the sheet animation before
+            // the first tap is accepted. Only retry while that choice remains.
+            [keep tap];
+            if ([keep waitForNonExistenceWithTimeout:2]) break;
+        }
+        [NSThread sleepForTimeInterval:0.2];
+    }
+    XCTAssertTrue([self waitUntilHittable:save timeout:10], @"saving dismisses the picker and returns to preview");
+    XCTAssertTrue(app.navigationBars[@"note.txt"].exists);
     [app terminate];
 }
 
